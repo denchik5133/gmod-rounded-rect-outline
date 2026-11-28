@@ -1,34 +1,137 @@
 /***
- *   @addon         Rounded Rectangle Rendering
+ *   @addon         DrawOutlinedRoundedRect
  *   @component     UI Rendering
  *   @license       MIT License
  *   @version       2.3.0
- *   @release_date  19/10/2026
+ *   @release_date  28/11/2026
  *   @author        DDI Scripts
  *
  *   @contact
- *                  Discord: https://discord.gg/CND6B5sH3j
- *                  GitHub: https://github.com/denchik5133/gmod-rounded-rect-outline
+ *                  Discord:  https://discord.gg/CND6B5sH3j
+ *                  GitHub:   https://github.com/denchik5133/gmod-rounded-rect-outline
  *
- *   @description   Draws antialiased rounded rectangle outlines and
- *                  multi-color gradient outlines on the client 2D surface.
- *                  Both are rendered with vertex-colored triangle meshes;
- *                  no stencil cut or render target is used.
+ *   @description   Draws antialiased rounded rectangle outlines on the
+ *                  client 2D surface, supporting solid colors, static
+ *                  multi-color gradients, and animated perimeter gradients.
+ *                  Rounded outlines are rendered using triangle meshes with
+ *                  per-vertex alpha transitions; no stencil cut is used.
  *
  *   @functions
- *                  - surface.DrawOutlinedRoundedRect
- *                  - Panel:DrawOutlinedRoundedRect
- *                  - surface.DrawGradientRoundedRect
- *                  - Panel:DrawGradientRoundedRect
- *                  - surface.DrawAnimatedGradientRoundedRect
- *                  - Panel:DrawAnimatedGradientRoundedRect
+ *                  - surface.DrawOutlinedRoundedRect: Draws a solid-color
+ *                    outline using screen-space coordinates.
+ *                  - Panel:DrawOutlinedRoundedRect: Draws a solid-color
+ *                    outline using panel-local coordinates inside Paint.
  *
- *   @notes         Gradient colors are distributed evenly. RGB is interpolated
- *                  linearly between adjacent stops. Static gradients receive
- *                  a subtle RGB saturation boost between stops; original
- *                  color stops remain unchanged. Static gradient geometry,
- *                  interpolated vertex colors and reusable local-space meshes are cached. Animated gradients
- *                  use unmodified cyclic RGB interpolation.
+ *                  - surface.DrawGradientRoundedRect: Draws a static
+ *                    multi-color gradient outline using screen-space
+ *                    coordinates. Supports horizontal and vertical gradients.
+ *                  - Panel:DrawGradientRoundedRect: Draws a static gradient
+ *                    outline using panel-local coordinates inside Paint.
+ *
+ *                  - surface.DrawAnimatedGradientRoundedRect: Draws an
+ *                    animated multi-color gradient traveling around the
+ *                    rounded rectangle perimeter.
+ *                  - Panel:DrawAnimatedGradientRoundedRect: Draws an animated
+ *                    perimeter gradient using panel-local coordinates.
+ *
+ *                  - _GetUnitArc (internal): Returns cached unit-circle
+ *                    points for a quarter arc at the requested detail.
+ *                  - _GetSegmentCount (internal): Selects curve detail
+ *                    from the radius and a subpixel error target.
+ *                  - _NormalizeRectArguments (internal): Rounds and clamps
+ *                    rectangle dimensions and outline parameters.
+ *
+ *   @example
+ *                  -- Solid outline:
+ *                  hook.Add('HUDPaint', 'MyRoundedRect', function()
+ *                      surface.DrawOutlinedRoundedRect(100, 100, 200, 100, 16, 2, color_white)
+ *                  end)
+ *
+ *                  -- Static horizontal gradient:
+ *                  hook.Add('HUDPaint', 'MyGradientRect', function()
+ *                      surface.DrawGradientRoundedRect(100, 220, 200, 100, 16, 3, 0, {
+ *                          Color(255, 70, 70),
+ *                          Color(255, 190, 60),
+ *                          Color(60, 130, 255)
+ *                      })
+ *                  end)
+ *
+ *                  -- Animated perimeter gradient:
+ *                  hook.Add('HUDPaint', 'MyAnimatedGradientRect', function()
+ *                      surface.DrawAnimatedGradientRoundedRect(100, 340, 200, 100, 16, 3, 1, 0.35, {
+ *                           Color(255, 70, 70),
+ *                           Color(255, 190, 60),
+ *                           Color(60, 130, 255)
+ *                       })
+ *                  end)
+ *
+ *                  -- Panel-local coordinates in a VGUI Paint method:
+ *                  panel.Paint = function(self, w, h)
+ *                      self:DrawOutlinedRoundedRect(0, 0, w, h, 16, 2, color_white)
+ *
+ *                      self:DrawGradientRoundedRect(0, 0, w, h, 16, 3, 0, {
+ *                           Color(255, 70, 70),
+ *                           Color(60, 130, 255)
+ *                      })
+ *
+ *                      self:DrawAnimatedGradientRoundedRect(0, 0, w, h, 16, 3, 1, 0.35, {
+ *                           Color(255, 70, 70),
+ *                           Color(60, 130, 255)
+ *                       })
+ *                  end
+ *
+ *   @notes         Rounded outlines are built from three radial bands at
+ *                  each corner (outer fade, solid stroke, inner fade) and
+ *                  matching horizontal/vertical bands along straight edges.
+ *                  Vertex alpha is interpolated across mesh triangles,
+ *                  smoothing both contours without a stencil cut.
+ *
+ *                  Static gradients interpolate multiple Color stops evenly
+ *                  across the selected axis:
+ *                  direction 0 = horizontal (left to right),
+ *                  direction 1 = vertical (top to bottom).
+ *
+ *                  Animated gradients interpolate colors cyclically around
+ *                  the entire outline perimeter:
+ *                  direction 1 = clockwise,
+ *                  direction -1 = counter-clockwise.
+ *                  Speed is measured in complete color cycles per second.
+ *                  A speed of 0 freezes the animation.
+ *
+ *                  Gradient functions draw only the outline; the center
+ *                  remains transparent. At least two Color values are
+ *                  required in the colors table.
+ *
+ *                  The Panel methods are registered through
+ *                  FindMetaTable('Panel'). They use panel-local coordinates
+ *                  and apply the alpha of the panel and its ancestors.
+ *                  Panel gradient rendering also respects ancestor clipping.
+ *
+ *                  The original Panel method converts the origin to screen
+ *                  coordinates for the rounded mesh path; width, height,
+ *                  radius, thickness, and mesh geometry remain unchanged.
+ *                  When the effective radius is zero, it keeps panel-local
+ *                  coordinates so the surface fast path is offset only once.
+ *
+ *                  Outlines inside DanLib scroll canvases are clipped to
+ *                  their scroll viewport without changing other panel
+ *                  drawing paths.
+ *
+ *                  Quarter-circle coordinates are cached by segment count
+ *                  (8-96 segments) and selected to keep chord error near
+ *                  0.25 pixels. Transparent and fully off-screen mesh draws
+ *                  return early. The material is created once when this
+ *                  file loads; no render targets or stencil buffer are used.
+ *
+ *                  Gradient rendering uses bounded geometry, color, and mesh
+ *                  caches to reduce repeated work. Animated gradients reuse
+ *                  cached geometry and vertex buffers, while updating vertex
+ *                  colors as the animation phase changes.
+ *
+ *                  The antialiasing ramp can extend up to 0.5 pixels beyond
+ *                  the supplied rectangle. When the panel is inside a DanLib
+ *                  scroll canvas, the Panel method clips that mesh to the
+ *                  scroll viewport; direct surface calls are unchanged.
  */
 
 
