@@ -259,10 +259,6 @@ The demo hook is removed when the command is run a second time. The demo file ca
 
 For a screen with many frequently redrawn outlines, profile it in-game and reduce unnecessary draw calls.
 
-## License
-
-MIT License.
-
 ---
 
 # Gradient Rounded Rectangles
@@ -449,3 +445,8 @@ For frequently drawn static gradients, reuse the same dimensions, radius, thickn
 - If a gradient is displaced in VGUI, use `self:DrawGradientRoundedRect` or `self:DrawAnimatedGradientRoundedRect` inside `Paint` and pass panel-local coordinates.
 - If a panel gradient does not fade with its parent, make sure the Panel method is being used rather than the screen-space `surface` method.
 - If the outline is clipped at a panel boundary, remember that ancestor clipping is applied and the antialiasing fringe may extend slightly beyond the nominal rectangle.
+
+
+## License
+
+MIT License.
