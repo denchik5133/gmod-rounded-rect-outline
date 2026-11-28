@@ -1,5 +1,7 @@
 # Rounded Rect Outline for Garry's Mod
 
+**Version:** `2.3.0`
+
 `surface.DrawOutlinedRoundedRect` draws rounded rectangle outlines in HUD paint hooks. For VGUI panels, call `self:DrawOutlinedRoundedRect` from `Paint` using panel-local coordinates. Both the outside and inside edges use a soft alpha transition, including the inner edge around the hollow center.
 
 The library is client-side, uses Garry's Mod's built-in Lua APIs, and has no external dependencies.
@@ -7,8 +9,6 @@ The library is client-side, uses Garry's Mod's built-in Lua APIs, and has no ext
 ## Demo
 
 The optional demo shows several corner-radius and stroke-width combinations.
-
-<!-- Replace the placeholder image with a screenshot captured from the demo and commit it as DEMO.png in the repository root. -->
 ![Demo showcase of rounded rectangle outlines with various radius and thickness combinations](DrawOutlinedRoundedRect.jpg)
 
 To capture the screenshot, install both files, run `danlib_rounded_rect_demo` in the client console, and capture the showcase panel.
@@ -262,3 +262,190 @@ For a screen with many frequently redrawn outlines, profile it in-game and reduc
 ## License
 
 MIT License.
+
+---
+
+# Gradient Rounded Rectangles
+
+The gradient functions draw only the border; the center remains transparent. They use the same rounded-rectangle rendering library and require no additional files or dependencies.
+
+Both gradient APIs accept an array of at least two `Color` values. Colors are distributed evenly in the order supplied; explicit stop positions are not required.
+
+## Demo
+![Demo](DrawGradientRoundedRect.gif)
+
+## Static gradient outline
+
+### API
+
+```lua
+surface.DrawGradientRoundedRect(x, y, w, h, radius, thickness, direction, colors)
+panel:DrawGradientRoundedRect(x, y, w, h, radius, thickness, direction, colors)
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `x`, `y` | number | Top-left position. Screen-space for `surface.*`; panel-local for `Panel:*`. |
+| `w`, `h` | number | Rectangle width and height. |
+| `radius` | number | Corner radius. `0` produces a square-cornered outline. |
+| `thickness` | number | Border width in pixels. |
+| `direction` | number | `0` for left-to-right; `1` for top-to-bottom. Other values use horizontal direction. |
+| `colors` | table | Array of at least two `Color` values. Stops are evenly distributed along the selected axis. |
+
+For compatibility with the earlier call format, the `thickness` argument may be omitted and the direction and color array passed directly after `radius`:
+
+```lua
+surface.DrawGradientRoundedRect(x, y, w, h, radius, direction, colors)
+```
+
+When using this shorter form, the border thickness defaults to `1`.
+
+For example, with four colors the stops are placed at 0%, 33.3%, 66.7%, and 100% of the selected horizontal or vertical axis.
+
+### Horizontal HUD gradient
+
+```lua
+hook.Add('HUDPaint', 'ExampleStaticGradient', function()
+    surface.DrawGradientRoundedRect(
+        100, 100, 300, 64,
+        14, 3,
+        0, -- left to right
+        {
+            Color(255, 70, 70),
+            Color(255, 190, 60),
+            Color(80, 200, 120),
+            Color(60, 130, 255)
+        }
+    )
+end)
+```
+
+### Vertical HUD gradient
+
+```lua
+hook.Add('HUDPaint', 'ExampleVerticalGradient', function()
+    surface.DrawGradientRoundedRect(100, 190, 300, 100, 18, 3, 1 --[[ top to bottom ]], {
+        Color(80, 180, 255),
+        Color(150, 100, 255),
+        Color(255, 90, 150)
+    })
+end)
+```
+
+### Static gradient in a VGUI panel
+
+Use the Panel method inside `Paint`. Its coordinates are local to the panel, and the function applies panel and ancestor alpha while respecting ancestor clipping:
+
+```lua
+local panel = vgui.Create('DPanel')
+panel:SetSize(320, 100)
+panel:SetPaintBackground(false)
+panel.Paint = function(self, width, height)
+    self:DrawGradientRoundedRect(0, 0, width, height, 16, 3, 0, {
+        Color(255, 80, 90),
+        Color(255, 190, 70),
+        Color(90, 190, 255)
+    })
+end
+```
+
+## Animated gradient outline
+
+The animated gradient travels around the entire rounded-rectangle perimeter. It is not a horizontal or vertical sweep. The color sequence is cyclic: after the last color, it blends back into the first color so the animation can loop without a hard seam.
+
+### API
+
+```lua
+surface.DrawAnimatedGradientRoundedRect(x, y, w, h, radius, thickness, direction, speed, colors)
+panel:DrawAnimatedGradientRoundedRect(x, y, w, h, radius, thickness, direction, speed, colors)
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `x`, `y` | number | Top-left position. Screen-space for `surface.*`; panel-local for `Panel:*`. |
+| `w`, `h` | number | Rectangle width and height. |
+| `radius` | number | Corner radius. `0` produces a square-cornered outline. |
+| `thickness` | number | Border width in pixels. |
+| `direction` | number | `1` moves clockwise; `-1` moves counter-clockwise. |
+| `speed` | number | Animation speed in complete color cycles per second. |
+| `colors` | table | Array of at least two `Color` values, distributed cyclically around the perimeter. |
+
+`speed = 0` freezes the animation at its initial phase. Negative speed values are treated as `0`. The phase is driven by `RealTime()`, so animation speed is independent of frame rate.
+
+### Animated HUD gradient
+
+```lua
+hook.Add('HUDPaint', 'ExampleAnimatedRoundedGradient', function()
+    surface.DrawAnimatedGradientRoundedRect(
+        100, 300, 300, 64,
+        14, 3,
+        1,      -- clockwise; use -1 for counter-clockwise
+        0.35,   -- 0.35 complete cycles per second
+        {
+            Color(255, 70, 70),
+            Color(255, 190, 60),
+            Color(80, 200, 120),
+            Color(60, 130, 255)
+        }
+    )
+end)
+```
+
+### Animated gradient in a VGUI panel
+
+```lua
+local panel = vgui.Create('DPanel')
+panel:SetSize(320, 100)
+panel:SetPaintBackground(false)
+
+panel.Paint = function(self, width, height)
+    self:DrawAnimatedGradientRoundedRect(
+        0, 0, width, height,
+        16, 3,
+        -1,    -- counter-clockwise
+        0.25,  -- cycles per second
+        {
+            Color(255, 70, 70),
+            Color(255, 190, 60),
+            Color(80, 200, 120),
+            Color(60, 130, 255)
+        }
+    )
+end
+```
+
+## Gradient behavior and rendering notes
+
+- Static gradient colors are interpolated in RGB and distributed evenly between adjacent stops. A subtle saturation adjustment is applied between stops; the supplied stop colors themselves remain unchanged.
+- Animated gradients use plain cyclic RGB interpolation. The static-gradient saturation adjustment is not applied to the animated API.
+- Static `direction` selects the gradient axis: `0` is horizontal and `1` is vertical. Animated `direction` selects movement around the perimeter: `1` is clockwise and `-1` is counter-clockwise. These parameters have different meanings.
+- The static and animated functions draw only the outline. They do not fill the rectangle's center.
+- The rounded gradient contour uses adaptive arc tessellation with at least 16 segments per quarter-circle and up to 96, with cached unit-arc coordinates. The square-corner variant uses a rectangular contour.
+- The outer and inner edges use a soft alpha fringe of up to approximately `0.5` pixels.
+- Panel gradient methods use panel-local coordinates, multiply the supplied color alpha by the alpha of the panel and its ancestors, and clip drawing to ancestor panel bounds.
+- Call either gradient function from a normal paint/draw callback. The library does not create timers or hooks for you.
+
+## Gradient performance and caching
+
+The static and animated gradient paths use separate caches because their geometry and color update requirements differ.
+
+- Static gradient contour geometry is cached independently of colors. The geometry cache is bounded to 16 entries.
+- Interpolated static vertex colors are cached separately, with a bounded cache of 32 entries.
+- Repeated static gradients can use persistent local-space `IMesh` objects. Their cache is bounded to 8 entries; least-recently-used meshes are destroyed when evicted. The cache key is independent of screen position, so matching gradients can reuse a mesh when drawn at different positions.
+- A newly encountered static appearance is first drawn through the regular mesh path. A persistent `IMesh` is built only when the same geometry/color appearance is requested again, avoiding GPU mesh creation for one-off appearances.
+- If persistent mesh creation or model-matrix drawing is unavailable, the static renderer falls back to the regular mesh path.
+- Animated gradient geometry is cached separately, with a bounded cache of 24 shapes. Its reusable vertex buffer avoids allocating a new vertex table for every draw.
+- Animated vertex colors still need to be updated and submitted as the phase changes. The animated function therefore has per-frame work and is generally more expensive than a repeated static gradient.
+- Cache limits are fixed implementation details, not user-facing settings. The caches are bounded to prevent unbounded growth when UI dimensions, colors, or styles change.
+
+For frequently drawn static gradients, reuse the same dimensions, radius, thickness, direction, and colors where possible. For animated gradients, avoid drawing elements that are not currently visible or do not need animation.
+
+## Gradient troubleshooting
+
+- If no gradient appears, check that the library has loaded on the client, the call is made from a paint/draw callback, and `colors` contains at least two valid `Color` values.
+- If the gradient runs in the wrong axis, check the static `direction` argument: `0` is horizontal and `1` is vertical.
+- If the animation moves in the wrong direction, switch animated `direction` between `1` and `-1`.
+- If the animation appears too fast or too slow, adjust `speed`. Values are complete cycles per second; for a restrained effect, try `0.2`–`0.6`.
+- If a gradient is displaced in VGUI, use `self:DrawGradientRoundedRect` or `self:DrawAnimatedGradientRoundedRect` inside `Paint` and pass panel-local coordinates.
+- If a panel gradient does not fade with its parent, make sure the Panel method is being used rather than the screen-space `surface` method.
+- If the outline is clipped at a panel boundary, remember that ancestor clipping is applied and the antialiasing fringe may extend slightly beyond the nominal rectangle.
